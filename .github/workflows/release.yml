@@ -141,7 +141,6 @@ jobs:
   publish-npm:
     needs:
       - ensure-release
-      - build-release-assets
       - upload-package
     runs-on: ubuntu-latest
 
