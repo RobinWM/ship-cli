@@ -6,7 +6,7 @@ export function waitForCallback(
   port: number,
   expectedSite: SupportedSite,
   expectedState: string,
-): Promise<{ token: string; site: SupportedSite }> {
+): Promise<{ code: string; site: SupportedSite }> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let timeoutHandle: NodeJS.Timeout | undefined;
@@ -28,7 +28,7 @@ export function waitForCallback(
       }
 
       const requestUrl = new URL(req.url || '/', `http://localhost:${port}`);
-      const token = requestUrl.searchParams.get('token');
+      const code = requestUrl.searchParams.get('code');
       const site = normalizeSite(requestUrl.searchParams.get('site') || expectedSite);
       const state = requestUrl.searchParams.get('state');
 
@@ -46,13 +46,13 @@ export function waitForCallback(
         return;
       }
 
-      if (token) {
+      if (code) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`<html><body style="font-family:sans-serif;padding:40px;text-align:center;">
           <h2 style="color:#22c55e;">✅ Login successful</h2>
-          <p style="color:#666;">Token saved. You can close this window.</p>
+          <p style="color:#666;">Callback received. You can close this window.</p>
         </body></html>`);
-        finish(() => resolve({ token, site }));
+        finish(() => resolve({ code, site }));
         return;
       }
 

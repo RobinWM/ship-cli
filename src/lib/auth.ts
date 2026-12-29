@@ -4,7 +4,7 @@ import { stdin as input, stdout as output } from 'process';
 import inquirer from 'inquirer';
 import { CliError, EXIT_CODES, getErrorMessage } from './errors';
 import { saveSiteConfig } from './config';
-import { normalizeSite, SITE_AUTH_URLS, SUPPORTED_SITES, SupportedSite } from './sites';
+import { normalizeSite, SITE_AUTH_URLS, SITE_BASE_URLS, SUPPORTED_SITES, SupportedSite } from './sites';
 import { openBrowser } from './browser';
 import { getAvailablePort, waitForCallback } from './callback-server';
 import { maybeNotifyUpdate } from './update';
@@ -23,7 +23,13 @@ async function promptForSite(): Promise<SupportedSite> {
   return site;
 }
 
-async function promptForManualCallback(expectedSite: SupportedSite, expectedState: string): Promise<{ token: string; site: SupportedSite }> {
+type CliRedeemResponse = {
+  status?: unknown;
+  token?: unknown;
+  message?: unknown;
+};
+
+async function promptForManualCallback(expectedSite: SupportedSite, expectedState: string): Promise<{ code: string; site: SupportedSite }> {
   const rl = readline.createInterface({ input, output });
 
   try {
@@ -38,7 +44,7 @@ async function promptForManualCallback(expectedSite: SupportedSite, expectedStat
 
       try {
         const callbackUrl = new URL(trimmed);
-        const token = callbackUrl.searchParams.get('token');
+        const code = callbackUrl.searchParams.get('code');
         const site = normalizeSite(callbackUrl.searchParams.get('site') || expectedSite);
         const state = callbackUrl.searchParams.get('state');
         const error = callbackUrl.searchParams.get('error');
@@ -55,11 +61,11 @@ async function promptForManualCallback(expectedSite: SupportedSite, expectedStat
           throw new CliError(error, EXIT_CODES.AUTH_ERROR);
         }
 
-        if (!token) {
-          throw new CliError('Login failed: missing token in callback URL.', EXIT_CODES.AUTH_ERROR);
+        if (!code) {
+          throw new CliError('Login failed: missing authorization code in callback URL.', EXIT_CODES.AUTH_ERROR);
         }
 
-        return { token, site };
+        return { code, site };
       } catch (error) {
         if (error instanceof CliError) {
           throw error;
@@ -71,6 +77,45 @@ async function promptForManualCallback(expectedSite: SupportedSite, expectedStat
   } finally {
     rl.close();
   }
+}
+
+async function redeemAuthCode(site: SupportedSite, code: string): Promise<string> {
+  const redeemUrl = new URL('/api/cli/redeem', SITE_BASE_URLS[site]);
+
+  let response: Response;
+  try {
+    response = await fetch(redeemUrl, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ code }),
+    });
+  } catch (error) {
+    throw new CliError(`Login failed: ${getErrorMessage(error)}`, EXIT_CODES.NETWORK_ERROR);
+  }
+
+  let data: CliRedeemResponse | null = null;
+  try {
+    data = (await response.json()) as CliRedeemResponse;
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const message = typeof data?.message === 'string' ? data.message : `code redemption failed with status ${response.status}`;
+    throw new CliError(
+      `Login failed: ${message}`,
+      response.status === 401 || response.status === 403 ? EXIT_CODES.AUTH_ERROR : EXIT_CODES.API_ERROR,
+    );
+  }
+
+  if (data?.status !== 'success' || typeof data.token !== 'string' || !data.token) {
+    throw new CliError('Login failed: invalid token response from site.', EXIT_CODES.API_ERROR);
+  }
+
+  return data.token;
 }
 
 export async function login(cliVersion: string, options: { site?: string }) {
@@ -113,7 +158,8 @@ export async function login(cliVersion: string, options: { site?: string }) {
     const result = browserOpened
       ? await waitForCallback(port, site, state)
       : await promptForManualCallback(site, state);
-    await saveSiteConfig(site, result.token);
+    const token = await redeemAuthCode(site, result.code);
+    await saveSiteConfig(site, token);
     console.log(`\n✅ Login successful`);
   } catch (error: unknown) {
     console.error(`\n❌ Login failed: ${getErrorMessage(error)}`);

@@ -58,7 +58,7 @@ function waitForCallback(port, expectedSite, expectedState) {
                 return;
             }
             const requestUrl = new URL(req.url || '/', `http://localhost:${port}`);
-            const token = requestUrl.searchParams.get('token');
+            const code = requestUrl.searchParams.get('code');
             const site = (0, sites_1.normalizeSite)(requestUrl.searchParams.get('site') || expectedSite);
             const state = requestUrl.searchParams.get('state');
             if (state !== expectedState) {
@@ -73,13 +73,13 @@ function waitForCallback(port, expectedSite, expectedState) {
                 finish(() => reject(new errors_1.CliError('Login failed: callback site mismatch.', errors_1.EXIT_CODES.AUTH_ERROR)));
                 return;
             }
-            if (token) {
+            if (code) {
                 res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
                 res.end(`<html><body style="font-family:sans-serif;padding:40px;text-align:center;">
           <h2 style="color:#22c55e;">✅ Login successful</h2>
-          <p style="color:#666;">Token saved. You can close this window.</p>
+          <p style="color:#666;">Callback received. You can close this window.</p>
         </body></html>`);
-                finish(() => resolve({ token, site }));
+                finish(() => resolve({ code, site }));
                 return;
             }
             const error = requestUrl.searchParams.get('error') || 'Unknown error';

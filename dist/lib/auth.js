@@ -71,7 +71,7 @@ async function promptForManualCallback(expectedSite, expectedState) {
             }
             try {
                 const callbackUrl = new URL(trimmed);
-                const token = callbackUrl.searchParams.get('token');
+                const code = callbackUrl.searchParams.get('code');
                 const site = (0, sites_1.normalizeSite)(callbackUrl.searchParams.get('site') || expectedSite);
                 const state = callbackUrl.searchParams.get('state');
                 const error = callbackUrl.searchParams.get('error');
@@ -84,10 +84,10 @@ async function promptForManualCallback(expectedSite, expectedState) {
                 if (error) {
                     throw new errors_1.CliError(error, errors_1.EXIT_CODES.AUTH_ERROR);
                 }
-                if (!token) {
-                    throw new errors_1.CliError('Login failed: missing token in callback URL.', errors_1.EXIT_CODES.AUTH_ERROR);
+                if (!code) {
+                    throw new errors_1.CliError('Login failed: missing authorization code in callback URL.', errors_1.EXIT_CODES.AUTH_ERROR);
                 }
-                return { token, site };
+                return { code, site };
             }
             catch (error) {
                 if (error instanceof errors_1.CliError) {
@@ -100,6 +100,38 @@ async function promptForManualCallback(expectedSite, expectedState) {
     finally {
         rl.close();
     }
+}
+async function redeemAuthCode(site, code) {
+    const redeemUrl = new URL('/api/cli/redeem', sites_1.SITE_BASE_URLS[site]);
+    let response;
+    try {
+        response = await fetch(redeemUrl, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ code }),
+        });
+    }
+    catch (error) {
+        throw new errors_1.CliError(`Login failed: ${(0, errors_1.getErrorMessage)(error)}`, errors_1.EXIT_CODES.NETWORK_ERROR);
+    }
+    let data = null;
+    try {
+        data = (await response.json());
+    }
+    catch {
+        data = null;
+    }
+    if (!response.ok) {
+        const message = typeof data?.message === 'string' ? data.message : `code redemption failed with status ${response.status}`;
+        throw new errors_1.CliError(`Login failed: ${message}`, response.status === 401 || response.status === 403 ? errors_1.EXIT_CODES.AUTH_ERROR : errors_1.EXIT_CODES.API_ERROR);
+    }
+    if (data?.status !== 'success' || typeof data.token !== 'string' || !data.token) {
+        throw new errors_1.CliError('Login failed: invalid token response from site.', errors_1.EXIT_CODES.API_ERROR);
+    }
+    return data.token;
 }
 async function login(cliVersion, options) {
     await (0, update_1.maybeNotifyUpdate)(cliVersion);
@@ -137,7 +169,8 @@ async function login(cliVersion, options) {
         const result = browserOpened
             ? await (0, callback_server_1.waitForCallback)(port, site, state)
             : await promptForManualCallback(site, state);
-        await (0, config_1.saveSiteConfig)(site, result.token);
+        const token = await redeemAuthCode(site, result.code);
+        await (0, config_1.saveSiteConfig)(site, token);
         console.log(`\n✅ Login successful`);
     }
     catch (error) {
