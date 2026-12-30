@@ -46,7 +46,10 @@ const errors_1 = require("./errors");
 const http_1 = require("./http");
 exports.RELEASE_REPO = 'RobinWM/ship-cli';
 const RELEASE_API_URL = `https://api.github.com/repos/${exports.RELEASE_REPO}/releases/latest`;
-const UPDATE_CHECK_PATH = path.join(process.env.HOME || '', '.config', 'ship', 'update-check.json');
+const HOME_DIR = process.env.HOME ||
+    process.env.USERPROFILE ||
+    [process.env.HOMEDRIVE, process.env.HOMEPATH].filter(Boolean).join('');
+const UPDATE_CHECK_PATH = path.join(HOME_DIR, '.config', 'ship', 'update-check.json');
 const UPDATE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 function compareVersions(left, right) {
     const parse = (value) => value.replace(/^v/, '').split('.').map((part) => Number.parseInt(part, 10) || 0);
