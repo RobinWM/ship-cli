@@ -42,7 +42,10 @@ const fs = __importStar(require("fs-extra"));
 const path = __importStar(require("path"));
 const errors_1 = require("./errors");
 const sites_1 = require("./sites");
-exports.CONFIG_PATH = path.join(process.env.HOME || '', '.config', 'ship', 'config.json');
+const HOME_DIR = process.env.HOME ||
+    process.env.USERPROFILE ||
+    [process.env.HOMEDRIVE, process.env.HOMEPATH].filter(Boolean).join('');
+exports.CONFIG_PATH = path.join(HOME_DIR, '.config', 'ship', 'config.json');
 async function readConfigFile() {
     if (!(await fs.pathExists(exports.CONFIG_PATH))) {
         return null;

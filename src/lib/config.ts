@@ -3,7 +3,12 @@ import * as path from 'path';
 import { CliError, EXIT_CODES } from './errors';
 import { getSiteFromBaseUrl, normalizeBaseUrl, normalizeSite, SITE_BASE_URLS, SupportedSite } from './sites';
 
-export const CONFIG_PATH = path.join(process.env.HOME || '', '.config', 'ship', 'config.json');
+const HOME_DIR =
+  process.env.HOME ||
+  process.env.USERPROFILE ||
+  [process.env.HOMEDRIVE, process.env.HOMEPATH].filter(Boolean).join('');
+
+export const CONFIG_PATH = path.join(HOME_DIR, '.config', 'ship', 'config.json');
 
 export interface LegacyConfig {
   DIRS_TOKEN?: string;
